@@ -1,0 +1,1314 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generatore Listini - Newmeg Srl</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <!-- Libraries for Excel export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+            color: #374151;
+        }
+        .modal {
+            transition: opacity 0.2s ease-in-out, transform 0.2s ease-in-out;
+        }
+        .modal.hidden {
+            opacity: 0;
+            transform: scale(0.95);
+            pointer-events: none;
+        }
+        input[type="number"]::-webkit-outer-spin-button,
+        input[type="number"]::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type="number"] {
+            -moz-appearance: textfield;
+        }
+        .animate-spin-fast {
+            animation: spin 0.5s linear infinite;
+        }
+        @keyframes spin {
+            from {
+                transform: rotate(0deg);
+            }
+            to {
+                transform: rotate(360deg);
+            }
+        }
+        
+        /* Stili per le immagini per garantire uniformità */
+        .product-card img, #print-area-wrapper img {
+            object-fit: contain; /* MODIFICA: Mostra l'intera immagine, senza tagliarla */
+            background-color: #fff; /* MODIFICA: Aggiunge uno sfondo bianco se l'immagine non riempie lo spazio */
+        }
+
+        @media print {
+            body.printing-active {
+                background-color: #fff;
+            }
+            body.printing-active > *:not(#print-area-wrapper) {
+                display: none;
+            }
+            body.printing-active #print-area-wrapper {
+                display: block;
+            }
+            @page {
+                /* Definisce i margini fisici della stampante */
+                margin: 1in;
+            }
+            #print-area {
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+            
+            .print-table tr {
+                page-break-inside: avoid;
+            }
+
+            .page-footer {
+                display: none;
+                position: fixed;
+                bottom: 0.5in; /* Posizionato rispetto ai margini di pagina */
+                left: 1in;
+                right: 1in;
+                text-align: right;
+                font-size: 0.875rem;
+                color: #6b7280;
+            }
+            #print-area.with-page-numbers .page-footer {
+                display: block; /* Mostra solo se l'opzione è attiva */
+            }
+            #page-number-placeholder::before {
+                counter-increment: page;
+                content: "Pagina " counter(page);
+            }
+
+            /* Stili specifici per la STAMPA COMPATTA */
+            #print-area.compact-mode {
+                font-size: 9pt; /* a) Carattere più piccolo */
+            }
+            #print-area.compact-mode h1 {
+                font-size: 24pt;
+            }
+            #print-area.compact-mode .print-table img {
+                display: none; /* b) Nasconde le immagini */
+            }
+            #print-area.compact-mode .compact-product-row td {
+                padding: 4px 8px; /* Riduce lo spazio tra le celle */
+                vertical-align: middle;
+            }
+            #print-area.compact-mode .compact-product-row .product-title {
+                font-weight: bold;
+            }
+            #print-area.compact-mode .compact-product-row .product-desc {
+                font-size: 8pt;
+                color: #555;
+            }
+            #print-area.compact-mode .section-row-compact td {
+                background-color: #e0e0e0;
+                font-weight: bold;
+                padding: 5px 8px;
+            }
+        }
+    </style>
+</head>
+<body class="p-0">
+    <!-- Main container with a sidebar and content area -->
+    <div class="flex flex-col md:flex-row min-h-screen bg-gray-100">
+        <!-- Sidebar -->
+        <aside class="md:w-64 bg-white shadow-lg p-6 flex-shrink-0">
+            <h2 class="text-2xl font-bold text-blue-800 mb-4 text-center">Controlli</h2>
+            <div class="flex flex-col space-y-4 no-print">
+                <button id="new-listino-btn" class="flex items-center space-x-2 px-4 py-3 rounded-xl text-lg font-bold text-white bg-green-800 hover:bg-green-900 transition-colors duration-200">
+                    <i class="fas fa-file"></i>
+                    <span>Nuovo Listino</span>
+                </button>
+                <button id="save-btn" class="flex items-center space-x-2 px-4 py-3 rounded-xl text-lg font-bold text-white bg-green-800 hover:bg-green-900 transition-colors duration-200">
+                    <i class="fas fa-save"></i>
+                    <span>Salva Listino</span>
+                </button>
+                <button id="view-all-btn" class="flex items-center space-x-2 px-4 py-3 rounded-xl text-lg font-bold text-white bg-green-800 hover:bg-green-900 transition-colors duration-200">
+                    <i class="fas fa-list"></i>
+                    <span>Registro Listini</span>
+                </button>
+                <button id="print-settings-btn" class="flex items-center space-x-2 px-4 py-3 rounded-xl text-lg font-bold text-white bg-green-800 hover:bg-green-900 transition-colors duration-200">
+                    <i class="fas fa-cog"></i>
+                    <span>Impostazioni Stampa</span>
+                </button>
+                <button id="preview-btn" class="flex items-center space-x-2 px-4 py-3 rounded-xl text-lg font-bold text-white bg-green-800 hover:bg-green-900 transition-colors duration-200">
+                    <i class="fas fa-print"></i>
+                    <span>Stampa</span>
+                </button>
+                <button id="compact-print-btn" class="flex items-center space-x-2 px-4 py-3 rounded-xl text-lg font-bold text-white bg-gray-700 hover:bg-gray-800 transition-colors duration-200">
+                    <i class="fas fa-file-alt"></i>
+                    <span>Stampa Compatta</span>
+                </button>
+                <div class="border-t border-gray-200 my-4"></div>
+                <button id="export-excel-btn" class="flex items-center space-x-2 px-4 py-3 rounded-xl text-lg font-bold text-white bg-green-800 hover:bg-green-900 transition-colors duration-200">
+                    <i class="fas fa-file-excel"></i>
+                    <span>Esporta Excel</span>
+                </button>
+                <div class="border-t border-gray-200 my-4"></div>
+                <button id="backup-btn" class="flex items-center space-x-2 px-4 py-3 rounded-xl text-lg font-bold bg-gray-200 text-gray-800 hover:bg-gray-300 transition-colors duration-200">
+                    <i class="fas fa-save"></i>
+                    <span>Backup DB</span>
+                </button>
+                <label for="restore-file-input" class="flex items-center space-x-2 px-4 py-3 rounded-xl text-lg font-bold bg-gray-200 text-gray-800 cursor-pointer hover:bg-gray-300 transition-colors duration-200">
+                    <i class="fas fa-upload"></i>
+                    <span>Ripristina DB</span>
+                    <input type="file" id="restore-file-input" class="hidden" accept="application/json">
+                </label>
+                <button id="clear-db-btn" class="flex items-center space-x-2 px-4 py-3 rounded-xl text-lg font-bold text-white bg-red-800 hover:bg-red-900 transition-colors duration-200">
+                    <i class="fas fa-trash"></i>
+                    <span>Cancella DB</span>
+                </button>
+            </div>
+            <!-- DB Status -->
+            <div class="mt-8 text-center text-sm space-y-2">
+                <span id="db-status" class="font-medium px-3 py-1 rounded-full text-green-700 bg-green-100">IndexedDB pronto</span>
+                <span id="db-size" class="font-medium px-3 py-1 rounded-full text-blue-700 bg-blue-100 block">Dimensioni DB: 0 KB</span>
+                <div id="datetime-container" class="mt-4 text-center text-xs text-gray-500"></div>
+            </div>
+        </aside>
+
+        <!-- Main content area -->
+        <main id="main-app" class="flex-1 p-4 sm:p-8 overflow-y-auto" data-id="">
+            <div class="mx-auto bg-white shadow-xl rounded-2xl p-6 sm:p-10 mb-8">
+                <h1 class="text-3xl sm:text-4xl font-bold text-center text-blue-800 mb-2">Generatore Listini Newmeg Srl</h1>
+                <p id="listino-code-display" class="text-center text-gray-500 mb-8 font-mono"></p>
+
+                <!-- Forms for Listino Details -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 no-print">
+                    <div>
+                        <label class="block text-gray-700 font-medium mb-1" for="listino-title">Titolo del Listino</label>
+                        <input class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" type="text" id="listino-title" placeholder="Listino Esempio">
+                    </div>
+                    <div>
+                        <label class="block text-gray-700 font-medium mb-1" for="listino-desc">Descrizione del Listino</label>
+                        <input class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" type="text" id="listino-desc" placeholder="Descrizione">
+                    </div>
+                    <div>
+                        <label class="block text-gray-700 font-medium mb-1" for="customer-name">Nome del Cliente</label>
+                        <input class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" type="text" id="customer-name" placeholder="Mario Rossi">
+                    </div>
+                    <div>
+                        <label class="block text-gray-700 font-medium mb-1" for="validity">Validità</label>
+                        <input class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" type="text" id="validity" placeholder="30 giorni">
+                    </div>
+                    <div>
+                        <label class="block text-gray-700 font-medium mb-1" for="agent-name">Nome Agente</label>
+                        <input class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" type="text" id="agent-name" placeholder="Nome Cognome">
+                    </div>
+                     <div>
+                        <label class="block text-gray-700 font-medium mb-1" for="agent-email">Email Agente</label>
+                        <div class="flex items-center gap-2">
+                             <input class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" type="email" id="agent-email" placeholder="nome.cognome@newmeg.it">
+                             <input type="checkbox" id="show-agent-in-print" class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+                             <label for="show-agent-in-print" class="text-sm text-gray-600 cursor-pointer whitespace-nowrap">Mostra in stampa</label>
+                        </div>
+                    </div>
+                    <div class="sm:col-span-2">
+                         <label class="block text-gray-700 font-medium mb-1" for="listino-notes">Note Interne / per la Stampa</label>
+                         <textarea id="listino-notes" class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" rows="3" placeholder="Note specifiche per questo listino..."></textarea>
+                         <div class="mt-2 flex items-center gap-2">
+                            <input type="checkbox" id="show-notes-in-print" class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+                            <label for="show-notes-in-print" class="text-sm text-gray-600 cursor-pointer">Mostra note in stampa</label>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Product List -->
+                <div class="mt-8">
+                    <h2 class="text-2xl font-semibold text-blue-700 mb-4">Dettagli Prodotti</h2>
+                    <div id="product-list" class="space-y-4">
+                        <!-- Product and Section rows will be dynamically added here -->
+                    </div>
+                    <div class="mt-4 flex flex-col sm:flex-row gap-4">
+                        <button id="add-product-btn" class="w-full sm:w-auto flex items-center justify-center space-x-2 px-6 py-3 rounded-full text-lg font-bold text-white bg-blue-600 hover:bg-blue-700 transition-colors duration-200">
+                            <i class="fas fa-plus"></i>
+                            <span>Aggiungi Prodotto</span>
+                        </button>
+                        <button id="add-section-btn" class="w-full sm:w-auto flex items-center justify-center space-x-2 px-6 py-3 rounded-full text-lg font-bold text-blue-800 bg-blue-100 hover:bg-blue-200 transition-colors duration-200">
+                            <i class="fas fa-stream"></i>
+                            <span>Aggiungi Sezione</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+    
+    <!-- Modals -->
+    <div id="print-settings-modal" class="modal fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50 hidden">
+        <div class="bg-white p-6 rounded-2xl shadow-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-2xl font-bold text-blue-800">Impostazioni di Stampa</h2>
+                <button id="close-print-settings-modal" class="text-gray-500 hover:text-gray-800">
+                    <i class="fas fa-times text-2xl"></i>
+                </button>
+            </div>
+            <div class="space-y-4">
+                <h3 class="text-lg font-semibold text-gray-700 border-b pb-2">Dati Aziendali</h3>
+                <div>
+                    <label class="block text-gray-700 font-medium mb-1" for="company-name">Nome Azienda</label>
+                    <input class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" type="text" id="company-name" placeholder="Newmeg Srl">
+                </div>
+                <div>
+                    <label class="block text-gray-700 font-medium mb-1" for="company-address">Indirizzo</label>
+                    <input class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" type="text" id="company-address" placeholder="Via Roma, 1, 00100 Roma RM">
+                </div>
+                <div>
+                    <label class="block text-gray-700 font-medium mb-1" for="company-email">Email</label>
+                    <input class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" type="email" id="company-email" placeholder="info@newmeg.it">
+                </div>
+                <div>
+                    <label class="block text-gray-700 font-medium mb-1" for="company-phone">Telefono</label>
+                    <input class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" type="tel" id="company-phone" placeholder="+39 012 3456789">
+                </div>
+                <div class="flex items-center justify-between">
+                    <label class="flex items-center space-x-2 px-4 py-2 bg-gray-200 text-gray-800 rounded-full cursor-pointer hover:bg-gray-300">
+                        <i class="fas fa-image"></i>
+                        <span>Carica Logo</span>
+                        <input type="file" id="company-logo-file" class="hidden" accept="image/*">
+                    </label>
+                    <img id="logo-preview" src="" alt="Anteprima Logo" class="max-h-20 max-w-40 hidden">
+                </div>
+                <h3 class="text-lg font-semibold text-gray-700 border-b pb-2 pt-4">Opzioni di Visualizzazione</h3>
+                <div class="flex items-center gap-2">
+                    <input type="checkbox" id="show-net-price" class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+                    <label for="show-net-price" class="text-sm text-gray-600 cursor-pointer">Mostra prezzo netto di acquisto</label>
+                </div>
+                <div class="flex items-center gap-2">
+                    <input type="checkbox" id="show-markup" class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+                    <label for="show-markup" class="text-sm text-gray-600 cursor-pointer">Mostra percentuale di ricarico</label>
+                </div>
+                 <div class="flex items-center gap-2">
+                    <input type="checkbox" id="show-recommended-price" class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+                    <label for="show-recommended-price" class="text-sm text-gray-600 cursor-pointer">Mostra prezzo consigliato</label>
+                </div>
+                <div class="flex items-center gap-2">
+                    <input type="checkbox" id="show-page-numbers" class="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500">
+                    <label for="show-page-numbers" class="text-sm text-gray-600 cursor-pointer">Mostra numero di pagina (sconsigliato, usare opzioni browser)</label>
+                </div>
+                 <div>
+                    <label class="block text-gray-700 font-medium mb-1" for="footer-text">Testo personalizzato a piè di pagina</label>
+                    <textarea id="footer-text" class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" rows="3" placeholder="Es. Condizioni di vendita, note legali, ecc."></textarea>
+                </div>
+            </div>
+            <div class="mt-6 text-right">
+                <button id="save-settings-btn" class="px-6 py-3 rounded-full font-bold text-white bg-blue-600 hover:bg-blue-700 transition-colors duration-200">
+                    <i class="fas fa-save mr-2"></i>Salva Impostazioni
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Message Box -->
+    <div id="message-box" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50 hidden">
+        <div class="bg-white p-6 rounded-2xl shadow-lg max-w-sm w-full text-center">
+            <p id="message-text" class="text-gray-700 text-lg font-medium mb-4"></p>
+            <div class="flex justify-center gap-4">
+                <button id="message-ok-btn" class="px-6 py-2 rounded-full font-bold text-white bg-blue-600 hover:bg-blue-700 transition-colors duration-200">OK</button>
+                <button id="message-confirm-btn" class="px-6 py-2 rounded-full font-bold text-white bg-red-600 hover:bg-red-700 transition-colors duration-200 hidden">Sovrascrivi</button>
+                <button id="message-cancel-btn" class="px-6 py-2 rounded-full font-bold text-gray-700 bg-gray-300 hover:bg-gray-400 transition-colors duration-200 hidden">Annulla</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Loading Modal -->
+    <div id="loading-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50 hidden">
+        <div class="bg-white p-6 rounded-2xl shadow-lg flex items-center space-x-4">
+            <i class="fas fa-spinner animate-spin-fast text-blue-600 text-3xl"></i>
+            <p id="loading-text" class="text-gray-700 text-lg font-medium">Caricamento...</p>
+        </div>
+    </div>
+
+    <!-- View All Listini Modal -->
+    <div id="view-listini-modal" class="modal fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50 hidden">
+        <div class="bg-white p-6 rounded-2xl shadow-lg max-w-4xl w-full">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-2xl font-bold text-blue-800">Listini Salvati</h2>
+                <button id="close-view-listini-modal" class="text-gray-500 hover:text-gray-800">
+                    <i class="fas fa-times text-2xl"></i>
+                </button>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-4 mb-4">
+                <input type="text" id="search-listini" class="w-full px-4 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Cerca per titolo o cliente...">
+                <label class="flex-shrink-0 flex items-center justify-center space-x-2 px-4 py-2 rounded-xl font-bold bg-blue-500 text-white cursor-pointer hover:bg-blue-600 transition-colors duration-200">
+                    <i class="fas fa-upload"></i>
+                    <span>Importa Listino</span>
+                    <input type="file" id="import-single-listino-input" class="hidden" accept="application/json">
+                </label>
+            </div>
+            <div id="listini-container" class="space-y-4 max-h-96 overflow-y-auto">
+                <!-- Listini cards will be loaded here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Wrapper for Print Area -->
+    <div id="print-area-wrapper" class="hidden">
+        <!-- Print content will be dynamically generated here -->
+    </div>
+
+
+    <script>
+        // --- GLOBAL SCOPE DEFINITIONS ---
+        const DB_NAME = 'ListinoDB';
+        const DB_VERSION = 3;
+        const STORE_NAME = 'listini';
+        let db;
+        let currentListinoCode = '';
+        let messagePromiseResolve;
+
+        // --- UTILITY FUNCTIONS ---
+        function showMessage(message, options = {}) {
+            return new Promise(resolve => {
+                messagePromiseResolve = resolve;
+                document.getElementById('message-text').textContent = message;
+                const okBtn = document.getElementById('message-ok-btn');
+                const confirmBtn = document.getElementById('message-confirm-btn');
+                const cancelBtn = document.getElementById('message-cancel-btn');
+                okBtn.classList.remove('hidden');
+                confirmBtn.classList.add('hidden');
+                cancelBtn.classList.add('hidden');
+                if (options.confirm) {
+                    okBtn.classList.add('hidden');
+                    confirmBtn.classList.remove('hidden');
+                    cancelBtn.classList.remove('hidden');
+                }
+                document.getElementById('message-box').classList.remove('hidden');
+            });
+        }
+
+        function showLoading(text = 'Caricamento...') {
+            document.getElementById('loading-text').textContent = text;
+            document.getElementById('loading-modal').classList.remove('hidden');
+        }
+
+        function hideLoading() {
+            document.getElementById('loading-modal').classList.add('hidden');
+        }
+
+        function generateListinoCode() {
+            const now = new Date();
+            const year = now.getFullYear();
+            const month = (now.getMonth() + 1).toString().padStart(2, '0');
+            const day = now.getDate().toString().padStart(2, '0');
+            const randomPart = Math.random().toString(36).substring(2, 6).toUpperCase();
+            return `LST-${year}${month}${day}-${randomPart}`;
+        }
+
+                function resizeImage(fileReaderResult, maxWidth = 512, maxHeight = 200) { // MODIFICATO: Tela rettangolare 2:1
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = () => {
+                    let width = img.width;
+                    let height = img.height;
+
+                    // Mantiene le proporzioni per adattarsi alla nuova tela rettangolare
+                    const canvasRatio = maxWidth / maxHeight; // Rapporto della tela (2:1)
+                    const imageRatio = width / height; // Rapporto dell'immagine originale
+
+                    if (imageRatio > canvasRatio) {
+                        // L'immagine è più larga della tela, la larghezza comanda
+                        if (width > maxWidth) {
+                            height = height * (maxWidth / width);
+                            width = maxWidth;
+                        }
+                    } else {
+                        // L'immagine è più alta della tela, l'altezza comanda
+                        if (height > maxHeight) {
+                            width = width * (maxHeight / height);
+                            height = maxHeight;
+                        }
+                    }
+
+                    const canvas = document.createElement('canvas');
+                    canvas.width = maxWidth; // Usa la larghezza massima per la tela
+                    canvas.height = maxHeight; // Usa l'altezza massima per la tela
+                    const ctx = canvas.getContext('2d');
+                    
+                    // Disegna l'immagine ridimensionata al centro della tela rettangolare
+                    const xOffset = (maxWidth - width) / 2;
+                    const yOffset = (maxHeight - height) / 2;
+                    ctx.drawImage(img, xOffset, yOffset, width, height);
+
+                    resolve(canvas.toDataURL('image/png'));
+                };
+                img.onerror = reject;
+                img.src = fileReaderResult;
+            });
+        }
+
+        // --- INDEXEDDB FUNCTIONS ---
+        async function initDB() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open(DB_NAME, DB_VERSION);
+                request.onupgradeneeded = event => {
+                    db = event.target.result;
+                    if (!db.objectStoreNames.contains(STORE_NAME)) {
+                        const objectStore = db.createObjectStore(STORE_NAME, { keyPath: 'id', autoIncrement: true });
+                        objectStore.createIndex('customer', 'customer', { unique: false });
+                        objectStore.createIndex('title', 'title', { unique: false });
+                    }
+                };
+                request.onsuccess = event => {
+                    db = event.target.result;
+                    document.getElementById('db-status').textContent = 'IndexedDB pronto';
+                    checkDBSize();
+                    resolve(db);
+                };
+                request.onerror = event => {
+                    console.error('IndexedDB error:', event.target.error);
+                    document.getElementById('db-status').textContent = 'Errore IndexedDB';
+                    reject(event.target.error);
+                };
+            });
+        }
+
+        async function saveData(data) {
+            if (!data.title || data.title.trim() === '') {
+                showMessage('Il titolo del listino non può essere vuoto.');
+                return false;
+            }
+            showLoading();
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            const store = tx.objectStore(STORE_NAME);
+            try {
+                let existingId = document.getElementById('main-app').dataset.id;
+                let listinoToSave = {
+                    title: data.title,
+                    customer: data.customer,
+                    data: { ...data, timestamp: Date.now() }
+                };
+                if (existingId) {
+                    listinoToSave.id = parseInt(existingId);
+                } else {
+                    const titleRequest = store.index('title').get(data.title);
+                    const existingListino = await new Promise((resolve, reject) => {
+                        titleRequest.onsuccess = event => resolve(event.target.result);
+                        titleRequest.onerror = event => reject(event.target.error);
+                    });
+                    if (existingListino) {
+                        const overwrite = await showMessage(`Esiste già un listino con il titolo "${data.title}". Vuoi sovrascriverlo?`, { confirm: true });
+                        if (overwrite) {
+                            listinoToSave.id = existingListino.id;
+                        } else {
+                            hideLoading();
+                            return false;
+                        }
+                    }
+                }
+                const request = listinoToSave.id ? store.put(listinoToSave) : store.add(listinoToSave);
+                await new Promise((resolve, reject) => {
+                    request.onsuccess = () => {
+                        if (!existingId || !listinoToSave.id) {
+                           document.getElementById('main-app').dataset.id = request.result;
+                        }
+                        resolve();
+                    };
+                    request.onerror = reject;
+                });
+                showMessage('Listino salvato con successo!');
+                checkDBSize();
+                return true;
+            } catch (error) {
+                console.error('Error saving data:', error);
+                showMessage('Errore durante il salvataggio.');
+                return false;
+            } finally {
+                hideLoading();
+            }
+        }
+
+        async function loadData(id) {
+            showLoading();
+            const tx = db.transaction(STORE_NAME, 'readonly');
+            const store = tx.objectStore(STORE_NAME);
+            return new Promise((resolve, reject) => {
+                const request = store.get(id);
+                request.onsuccess = event => {
+                    hideLoading();
+                    resolve(event.target.result ? event.target.result.data : null);
+                };
+                request.onerror = event => {
+                    hideLoading();
+                    console.error('Error loading data:', event.target.error);
+                    reject(event.target.error);
+                };
+            });
+        }
+        
+        async function loadAllData() {
+            const tx = db.transaction(STORE_NAME, 'readonly');
+            const store = tx.objectStore(STORE_NAME);
+            const request = store.getAll();
+            return new Promise((resolve, reject) => {
+                request.onsuccess = event => resolve(event.target.result);
+                request.onerror = event => {
+                    console.error('Error loading all data:', event.target.error);
+                    reject(event.target.error);
+                };
+            });
+        }
+        
+        async function deleteData(id) {
+            showLoading();
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            const store = tx.objectStore(STORE_NAME);
+            return new Promise((resolve, reject) => {
+                const request = store.delete(id);
+                request.onsuccess = () => {
+                    hideLoading();
+                    showMessage('Listino eliminato con successo!');
+                    populateListiniList();
+                    checkDBSize();
+                    resolve();
+                };
+                request.onerror = event => {
+                    hideLoading();
+                    showMessage('Errore durante l\'eliminazione.');
+                    reject(event.target.error);
+                };
+            });
+        }
+        
+        async function clearAllDB() {
+            const confirmed = await showMessage('Questa azione cancellerà tutti i listini salvati in modo permanente. Sei sicuro di voler procedere?', { confirm: true });
+            if (!confirmed) return;
+            showLoading();
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            const store = tx.objectStore(STORE_NAME);
+            const request = store.clear();
+            request.onsuccess = () => {
+                hideLoading();
+                showMessage('Tutti i listini sono stati eliminati!');
+                checkDBSize();
+                clearForm();
+            };
+            request.onerror = () => {
+                hideLoading();
+                showMessage('Errore durante la pulizia del database.');
+            };
+        }
+
+        async function checkDBSize() {
+            const tx = db.transaction(STORE_NAME, 'readonly');
+            const store = tx.objectStore(STORE_NAME);
+            const request = store.openCursor();
+            let size = 0;
+            request.onsuccess = event => {
+                const cursor = event.target.result;
+                if (cursor) {
+                    size += JSON.stringify(cursor.value).length;
+                    cursor.continue();
+                } else {
+                    document.getElementById('db-size').textContent = `Dimensioni DB: ${(size / 1024).toFixed(2)} KB`;
+                }
+            };
+        }
+
+        async function backupData() {
+            showLoading('Creazione backup in corso...');
+            const backupObject = {
+                settings: {},
+                listini: []
+            };
+            
+            const settingsJSON = localStorage.getItem('printSettings');
+            if (settingsJSON) {
+                backupObject.settings = JSON.parse(settingsJSON);
+            }
+
+            backupObject.listini = await loadAllData();
+
+            if (backupObject.listini.length === 0 && Object.keys(backupObject.settings).length === 0) {
+                hideLoading();
+                showMessage('Nessun dato da esportare!');
+                return;
+            }
+
+            const blob = new Blob([JSON.stringify(backupObject, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'listino_backup_completo.json';
+            a.click();
+            URL.revokeObjectURL(url);
+            hideLoading();
+            showMessage('Backup completo creato con successo!');
+        }
+
+        async function restoreData(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    
+                    // New format check
+                    if (data && data.settings && Array.isArray(data.listini)) {
+                        localStorage.setItem('printSettings', JSON.stringify(data.settings));
+                        loadPrintSettings(); // Apply settings immediately
+
+                        const tx = db.transaction(STORE_NAME, 'readwrite');
+                        const store = tx.objectStore(STORE_NAME);
+                        data.listini.forEach(item => store.put(item));
+                        tx.oncomplete = () => {
+                            checkDBSize();
+                            showMessage('Ripristino completo di listini e impostazioni avvenuto con successo!');
+                        };
+                    } 
+                    // Old format check (backward compatibility)
+                    else if (Array.isArray(data)) {
+                        const tx = db.transaction(STORE_NAME, 'readwrite');
+                        const store = tx.objectStore(STORE_NAME);
+                        data.forEach(item => store.put(item));
+                        tx.oncomplete = () => {
+                            checkDBSize();
+                            showMessage('Ripristino dei soli listini completato (vecchio formato backup).');
+                        };
+                    } else {
+                        throw new Error("Il file di backup non è valido.");
+                    }
+                } catch (error) {
+                    showMessage(`Errore: ${error.message}`);
+                } finally {
+                    event.target.value = '';
+                }
+            };
+            reader.readAsText(file);
+        }
+        
+        // --- UI AND DATA FUNCTIONS ---
+        function clearForm() {
+            document.getElementById('main-app').dataset.id = '';
+            ['listino-title', 'listino-desc', 'customer-name', 'validity', 'listino-notes', 'agent-name', 'agent-email'].forEach(id => document.getElementById(id).value = '');
+            ['show-notes-in-print', 'show-agent-in-print'].forEach(id => document.getElementById(id).checked = false);
+            document.getElementById('product-list').innerHTML = '';
+            currentListinoCode = generateListinoCode();
+            document.getElementById('listino-code-display').textContent = `Codice Listino: ${currentListinoCode}`;
+        }
+
+        function createSectionRow(section = {}) {
+            const id = `section_${Date.now()}`;
+            const row = document.createElement('div');
+            row.id = `row-${id}`;
+            row.classList.add('section-card', 'p-4', 'bg-blue-100', 'rounded-2xl', 'shadow', 'flex', 'gap-4', 'items-center', 'no-print');
+            row.dataset.type = 'section';
+            row.innerHTML = `
+                 <div class="flex-grow flex items-center gap-4">
+                    <i class="fas fa-stream text-blue-600 text-xl"></i>
+                    <input type="text" value="${section.title || ''}" class="section-title w-full px-3 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-bold text-lg" placeholder="Titolo Sezione (es. Servizi Cloud)">
+                </div>
+                <div class="flex-shrink-0">
+                    <button class="bg-red-500 hover:bg-red-600 text-white p-2 rounded-full delete-row-btn" data-row-id="${id}">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </div>
+            `;
+            row.querySelector('.delete-row-btn').addEventListener('click', () => row.remove());
+            return row;
+        }
+
+        function createProductRow(product = {}) {
+            const id = product.id || `prod_${Date.now()}`;
+            const row = document.createElement('div');
+            row.id = `row-${id}`;
+            row.classList.add('product-card', 'p-4', 'sm:p-6', 'bg-gray-50', 'rounded-2xl', 'shadow', 'flex', 'flex-col', 'sm:flex-row', 'gap-4', 'items-center', 'no-print');
+            row.dataset.type = 'product';
+            row.innerHTML = `
+                <div class="flex-shrink-0 w-full sm:w-28 h-28 bg-gray-200 rounded-xl overflow-hidden relative group">
+                    <img id="image-${id}" class="w-full h-full object-cover cursor-pointer" src="${product.image || 'https://placehold.co/256x256/e5e7eb/6b7280?text=Immagine'}" alt="Immagine Prodotto">
+                    <div class="absolute inset-0 bg-black bg-opacity-50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+                        <label class="cursor-pointer text-white font-bold text-lg p-2 rounded-full hover:bg-white hover:bg-opacity-20 transition-colors">
+                            <i class="fas fa-camera"></i>
+                            <input type="file" id="image-upload-${id}" class="hidden" accept="image/*">
+                        </label>
+                    </div>
+                </div>
+                <div class="flex-grow w-full">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
+                        <div>
+                            <label class="block text-gray-600 text-sm font-medium mb-1">Titolo Prodotto</label>
+                            <input type="text" value="${product.title || ''}" class="product-title w-full px-3 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Nome Prodotto">
+                        </div>
+                        <div>
+                            <label class="block text-gray-600 text-sm font-medium mb-1">Descrizione</label>
+                            <input type="text" value="${product.description || ''}" class="product-desc w-full px-3 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Breve descrizione">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-gray-600 text-sm font-medium mb-1">Attivazione</label>
+                            <div class="flex items-center gap-2">
+                                <input type="text" value="${product.activation || ''}" class="product-activation w-full px-3 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Dettagli attivazione...">
+                                <input type="checkbox" id="show-activation-${id}" class="show-activation-in-print h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500" ${product.showActivationInPrint ? 'checked' : ''}>
+                                <label for="show-activation-${id}" class="text-sm text-gray-600 cursor-pointer whitespace-nowrap">Mostra in stampa</label>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-gray-600 text-sm font-medium mb-1">Prezzo Netto (€)</label>
+                            <input type="number" value="${product.netPrice || ''}" class="product-net-price w-full px-3 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="0.00">
+                        </div>
+                        <div>
+                            <label class="block text-gray-600 text-sm font-medium mb-1">Ricarico (%)</label>
+                            <input type="number" value="${product.markup || ''}" class="product-markup w-full px-3 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="0">
+                        </div>
+                    </div>
+                </div>
+                <div class="flex-shrink-0 w-full sm:w-40 mt-2 sm:mt-0 text-right sm:text-left">
+                    <div>
+                        <label for="selling-price-${id}" class="block text-gray-600 text-sm font-medium">Prezzo di Vendita (€)</label>
+                        <input id="selling-price-${id}" type="number" value="${parseFloat((product.sellingPrice || 0).toFixed(4))}" class="selling-price-input text-lg font-bold text-green-600 w-full px-3 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 ${!product.isManual ? 'bg-gray-200' : ''}" ${!product.isManual ? 'readonly' : ''}>
+                    </div>
+                    <div class="mt-2 flex items-center justify-end gap-2">
+                         <input type="checkbox" id="monthly-${id}" class="monthly-fee-toggle h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500" ${product.isMonthlyFee ? 'checked' : ''}>
+                        <label for="monthly-${id}" class="text-sm text-gray-600 cursor-pointer">Canone Mensile</label>
+                    </div>
+                    <div class="mt-2 flex items-center justify-end gap-2">
+                        <input type="checkbox" id="manual-${id}" class="manual-price-toggle h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500" ${product.isManual ? 'checked' : ''}>
+                        <label for="manual-${id}" class="text-sm text-gray-600 cursor-pointer">Manuale</label>
+                    </div>
+                </div>
+                <div class="flex-shrink-0 w-full sm:w-40 mt-2 sm:mt-0">
+                    <div>
+                        <label class="block text-gray-600 text-sm font-medium mb-1">Prezzo Consigliato (€)</label>
+                        <input type="number" value="${product.recommendedPrice || ''}" class="recommended-price w-full px-3 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="0.00">
+                    </div>
+                </div>
+                <div class="flex-shrink-0 flex items-center gap-2">
+                    <button class="bg-red-500 hover:bg-red-600 text-white p-2 rounded-full delete-row-btn" data-row-id="${id}">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </div>
+            `;
+            
+            const imageInput = row.querySelector(`#image-upload-${id}`);
+            const imagePreview = row.querySelector(`#image-${id}`);
+            const deleteBtn = row.querySelector(`.delete-row-btn`);
+            const netPriceInput = row.querySelector('.product-net-price');
+            const markupInput = row.querySelector('.product-markup');
+            const sellingPriceInput = row.querySelector('.selling-price-input');
+            const manualToggle = row.querySelector('.manual-price-toggle');
+
+            imageInput.addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = async (event) => {
+                        try {
+                            showLoading('Adattamento immagine...');
+                            const resizedDataUrl = await resizeImage(event.target.result);
+                            imagePreview.src = resizedDataUrl;
+                        } catch (error) {
+                            console.error("Errore ridimensionamento immagine:", error);
+                            showMessage("Non è stato possibile elaborare l'immagine.");
+                        } finally {
+                           hideLoading();
+                        }
+                    };
+                    reader.readAsDataURL(file);
+                }
+            });
+            
+            const updatePrice = () => {
+                if (manualToggle.checked) return;
+                const netPrice = parseFloat(netPriceInput.value) || 0;
+                const markup = parseFloat(markupInput.value) || 0;
+                const sellingPrice = netPrice * (1 + markup / 100);
+                sellingPriceInput.value = parseFloat(sellingPrice.toFixed(4));
+            };
+
+            manualToggle.addEventListener('change', () => {
+                sellingPriceInput.readOnly = !manualToggle.checked;
+                sellingPriceInput.classList.toggle('bg-gray-200', !manualToggle.checked);
+                if (!manualToggle.checked) updatePrice();
+            });
+
+            netPriceInput.addEventListener('input', updatePrice);
+            markupInput.addEventListener('input', updatePrice);
+            deleteBtn.addEventListener('click', () => row.remove());
+            
+            return row;
+        }
+
+        function collectData() {
+            const listino = {
+                id: document.getElementById('main-app').dataset.id,
+                listinoCode: currentListinoCode,
+                title: document.getElementById('listino-title').value,
+                description: document.getElementById('listino-desc').value,
+                customer: document.getElementById('customer-name').value,
+                validity: document.getElementById('validity').value,
+                agentName: document.getElementById('agent-name').value,
+                agentEmail: document.getElementById('agent-email').value,
+                showAgentInPrint: document.getElementById('show-agent-in-print').checked,
+                notes: document.getElementById('listino-notes').value,
+                showNotesInPrint: document.getElementById('show-notes-in-print').checked,
+                items: []
+            };
+
+            document.querySelectorAll('#product-list > div').forEach(row => {
+                if (row.dataset.type === 'section') {
+                    listino.items.push({
+                        type: 'section',
+                        title: row.querySelector('.section-title').value
+                    });
+                } else {
+                    listino.items.push({
+                        type: 'product',
+                        title: row.querySelector('.product-title').value,
+                        description: row.querySelector('.product-desc').value,
+                        activation: row.querySelector('.product-activation').value,
+                        showActivationInPrint: row.querySelector('.show-activation-in-print').checked,
+                        netPrice: parseFloat(row.querySelector('.product-net-price').value) || 0,
+                        markup: parseFloat(row.querySelector('.product-markup').value) || 0,
+                        sellingPrice: parseFloat(row.querySelector('.selling-price-input').value) || 0,
+                        recommendedPrice: parseFloat(row.querySelector('.recommended-price').value) || 0,
+                        image: row.querySelector('img').src,
+                        isManual: row.querySelector('.manual-price-toggle').checked,
+                        isMonthlyFee: row.querySelector('.monthly-fee-toggle').checked
+                    });
+                }
+            });
+            return listino;
+        }
+
+        function renderData(data) {
+            document.getElementById('listino-title').value = data.title || '';
+            document.getElementById('listino-desc').value = data.description || '';
+            document.getElementById('customer-name').value = data.customer || '';
+            document.getElementById('validity').value = data.validity || '';
+            document.getElementById('listino-notes').value = data.notes || '';
+            document.getElementById('show-notes-in-print').checked = data.showNotesInPrint || false;
+            document.getElementById('agent-name').value = data.agentName || '';
+            document.getElementById('agent-email').value = data.agentEmail || '';
+            document.getElementById('show-agent-in-print').checked = data.showAgentInPrint || false;
+            currentListinoCode = data.listinoCode || generateListinoCode();
+            document.getElementById('listino-code-display').textContent = `Codice Listino: ${currentListinoCode}`;
+            
+            const productListContainer = document.getElementById('product-list');
+            productListContainer.innerHTML = '';
+            
+            const items = data.items || data.products; // For backward compatibility
+            if (items) {
+                items.forEach(item => {
+                    if (item.type === 'section') {
+                        productListContainer.appendChild(createSectionRow(item));
+                    } else {
+                        productListContainer.appendChild(createProductRow(item));
+                    }
+                });
+            }
+        }
+        
+        function preparePrintLayout(data) {
+            const printSettings = JSON.parse(localStorage.getItem('printSettings')) || {};
+            const printAreaWrapper = document.getElementById('print-area-wrapper');
+            printAreaWrapper.innerHTML = `<div id="print-area"></div>`;
+            const printArea = document.getElementById('print-area');
+
+            if (printSettings.showPageNumbers) {
+                printArea.classList.add('with-page-numbers');
+            } else {
+                printArea.classList.remove('with-page-numbers');
+            }
+
+            let contentHTML = `
+                <header class="grid grid-cols-2 gap-4 pb-4 border-b-2 border-gray-200">
+                    <!-- Blocco Sinistro -->
+                    <div class="p-4 rounded-lg">
+                        <h1 class="text-2xl font-bold text-blue-800">${data.title}</h1>
+                        <p class="text-gray-500 mt-1 text-sm font-mono">Rif: ${data.listinoCode}</p>
+                        ${data.description ? `<p class="text-gray-500 mt-2 text-lg">${data.description}</p>` : ''}
+                    </div>
+                    <!-- Blocco Destro -->
+                    <div class="p-4 rounded-lg text-right flex flex-col justify-between">
+                        <div class="text-sm text-gray-600">
+                            ${printSettings.logo && printSettings.logo.length > 50 ? `<img src="${printSettings.logo}" alt="Logo Azienda" class="max-h-20 max-w-40 ml-auto mb-2">` : ''}
+                            ${printSettings.name || ''}\n${printSettings.address || ''}\n${printSettings.email || ''}\n${printSettings.phone || ''}
+                        </div>
+                    </div>
+                </header>
+                <section class="my-6 grid grid-cols-2 gap-4">
+                    <div class="bg-gray-50 p-4 rounded-lg"><h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wider">Cliente</h3><p class="text-gray-800 font-medium text-lg">${data.customer}</p></div>
+                    <div class="bg-gray-50 p-4 rounded-lg text-right"><h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wider">Validità Listino</h3><p class="text-gray-800 font-medium text-lg">${data.validity}</p></div>
+                    ${data.showAgentInPrint && data.agentName ? `<div class="bg-gray-50 p-4 rounded-lg col-span-2"><h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wider">Riferimento Commerciale</h3><p class="text-gray-800 font-medium text-lg">${data.agentName} (${data.agentEmail})</p></div>` : ''}
+                </section>
+                <section class="my-6"><p class="text-center text-sm text-gray-600 italic">I prezzi sono da intendersi I.V.A. Esclusa</p></section>
+                ${data.showNotesInPrint && data.notes ? `<section class="my-6"><div class="bg-blue-50 p-4 rounded-lg border-l-4 border-blue-500"><h3 class="text-md font-semibold text-blue-800 uppercase tracking-wider">Note</h3><p class="text-gray-800 mt-2 whitespace-pre-line">${data.notes}</p></div></section>` : ''}
+            `;
+
+            let headerRow = '<tr>';
+            headerRow += '<th class="px-4 py-3 text-left text-sm font-semibold text-gray-600 uppercase tracking-wider w-24">Immagine</th>';
+            headerRow += '<th class="px-4 py-3 text-left text-sm font-semibold text-gray-600 uppercase tracking-wider">Prodotto</th>';
+            if (printSettings.showNetPrice) headerRow += '<th class="px-4 py-3 text-right text-sm font-semibold text-gray-600 uppercase tracking-wider w-40">Prezzo Netto</th>';
+            if (printSettings.showMarkup) headerRow += '<th class="px-4 py-3 text-right text-sm font-semibold text-gray-600 uppercase tracking-wider w-40">Ricarico %</th>';
+            headerRow += '<th class="px-4 py-3 text-right text-sm font-semibold text-gray-600 uppercase tracking-wider w-48">Prezzo di Vendita</th>';
+            if (printSettings.showRecommendedPrice) headerRow += '<th class="px-4 py-3 text-right text-sm font-semibold text-gray-600 uppercase tracking-wider w-48">Prezzo Consigliato</th>';
+            headerRow += '</tr>';
+            const colspan = headerRow.match(/<th/g).length;
+
+            let itemsHTML = '';
+            (data.items || data.products).forEach(item => {
+                if (item.type === 'section') {
+                    itemsHTML += `<tr class="bg-blue-50 border-y-2 border-blue-200"><td colspan="${colspan}" class="p-3 text-left"><h3 class="text-xl font-bold text-blue-800">${item.title}</h3></td></tr>`;
+                } else {
+                    let productDescHTML = `<h4 class="text-lg font-bold text-gray-800">${item.title}</h4><p class="text-sm text-gray-600">${item.description}</p>`;
+                    if (item.showActivationInPrint && item.activation) productDescHTML += `<p class="text-sm text-blue-600 font-semibold mt-1">Attivazione: ${item.activation}</p>`;
+                    let monthlyFeeHTML = item.isMonthlyFee ? '<span class="block text-xs text-gray-500 italic">canone mensile</span>' : '';
+                    itemsHTML += `<tr class="border-b border-gray-200">
+                        <td class="p-4"><img src="${item.image}" alt="Immagine Prodotto" class="w-20 h-20 object-cover rounded-md"></td>
+                        <td class="p-4 align-top">${productDescHTML}</td>
+                        ${printSettings.showNetPrice ? `<td class="p-4 align-top text-right"><span class="text-md text-gray-600">€ ${item.netPrice.toFixed(2)}</span></td>` : ''}
+                        ${printSettings.showMarkup ? `<td class="p-4 align-top text-right"><span class="text-md text-gray-600">${item.markup}%</span></td>` : ''}
+                        <td class="p-4 align-top text-right"><span class="text-xl font-bold text-green-600">€ ${parseFloat(item.sellingPrice.toFixed(4))}</span>${monthlyFeeHTML}</td>
+                        ${printSettings.showRecommendedPrice ? `<td class="p-4 align-top text-right"><span class="text-md text-gray-600">€ ${item.recommendedPrice > 0 ? item.recommendedPrice.toFixed(2) : '-'}</span></td>` : ''}
+                    </tr>`;
+                }
+            });
+            
+            contentHTML += `<section><table class="w-full print-table"><thead class="bg-gray-100">${headerRow}</thead><tbody>${itemsHTML}</tbody></table></section>`;
+            contentHTML += `<footer class="mt-8 pt-4 border-t-2 border-gray-200 text-center text-gray-500 text-sm"><p>Grazie per la vostra attenzione. Per qualsiasi domanda, non esitate a contattarci.</p><p class="my-2 whitespace-pre-line">${printSettings.footerText || ''}</p><p class="font-semibold">${printSettings.name || ''}</p></footer>`;
+            printArea.innerHTML = contentHTML;
+            printArea.innerHTML += `<div class="page-footer"><span id="page-number-placeholder"></span></div>`;
+        }
+
+        function prepareCompactPrintLayout(data) {
+            const printSettings = JSON.parse(localStorage.getItem('printSettings')) || {};
+            const printAreaWrapper = document.getElementById('print-area-wrapper');
+            printAreaWrapper.innerHTML = `<div id="print-area"></div>`;
+            const printArea = document.getElementById('print-area');
+            printArea.classList.add('compact-mode'); // Aggiunge la classe per attivare gli stili compatti
+
+            // Intestazione (leggermente ridotta)
+            let contentHTML = `
+                <header class="flex justify-between items-start pb-4 border-b-2 border-gray-200">
+                    <div>
+                        <h1 class="text-3xl font-bold text-blue-800">${data.title}</h1>
+                        <p class="text-gray-500 mt-1 text-sm font-mono">Rif: ${data.listinoCode}</p>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-sm text-gray-600 mt-2 whitespace-pre-line">${printSettings.name || ''}\n${printSettings.address || ''}</div>
+                    </div>
+                </header>
+                <section class="my-4 grid grid-cols-2 gap-2">
+                    <div class="bg-gray-50 p-2 rounded-lg"><h3 class="text-xs font-semibold text-gray-500 uppercase">Cliente</h3><p class="text-gray-800 font-medium">${data.customer}</p></div>
+                    <div class="bg-gray-50 p-2 rounded-lg text-right"><h3 class="text-xs font-semibold text-gray-500 uppercase">Validità</h3><p class="text-gray-800 font-medium">${data.validity}</p></div>
+                    ${data.showAgentInPrint && data.agentName ? `<div class="bg-gray-50 p-2 rounded-lg col-span-2"><h3 class="text-xs font-semibold text-gray-500 uppercase">Riferimento Commerciale</h3><p class="text-gray-800 font-medium">${data.agentName} (${data.agentEmail})</p></div>` : ''}
+                </section>
+            `;
+
+            // Tabella prodotti - c) tutte le opzioni su unica riga
+            let headerRow = '<tr>';
+            headerRow += '<th class="px-2 py-2 text-left text-xs font-semibold text-gray-600 uppercase">Prodotto</th>';
+            headerRow += '<th class="px-2 py-2 text-left text-xs font-semibold text-gray-600 uppercase">Descrizione</th>';
+            if (printSettings.showNetPrice) headerRow += '<th class="px-2 py-2 text-right text-xs font-semibold text-gray-600 uppercase">P. Netto</th>';
+            headerRow += '<th class="px-2 py-2 text-right text-xs font-semibold text-gray-600 uppercase">P. Vendita</th>';
+            headerRow += '</tr>';
+            const colspan = headerRow.match(/<th/g).length;
+
+            let itemsHTML = '';
+            (data.items || data.products).forEach(item => {
+                if (item.type === 'section') {
+                    itemsHTML += `<tr class="section-row-compact border-y-2 border-gray-300"><td colspan="${colspan}">${item.title}</td></tr>`;
+                } else {
+                    let monthlyFeeHTML = item.isMonthlyFee ? ' <span class="text-xs italic">(mensile)</span>' : '';
+                    itemsHTML += `<tr class="compact-product-row border-b border-gray-200">
+                        <td class="product-title">${item.title}</td>
+                        <td class="product-desc">${item.description}</td>
+                        ${printSettings.showNetPrice ? `<td class="text-right">€ ${item.netPrice.toFixed(2)}</td>` : ''}
+                        <td class="text-right font-bold text-black">€ ${parseFloat(item.sellingPrice.toFixed(4))}${monthlyFeeHTML}</td>
+                    </tr>`;
+                }
+            });
+            
+            contentHTML += `<section><table class="w-full print-table"><thead class="bg-gray-100">${headerRow}</thead><tbody>${itemsHTML}</tbody></table></section>`;
+            contentHTML += `<footer class="mt-6 pt-2 border-t-2 border-gray-200 text-center text-gray-500 text-xs">
+                ${printSettings.footerText ? `<p class="my-2 whitespace-pre-line">${printSettings.footerText}</p>` : ''}
+                <p>${printSettings.name || ''} - I prezzi sono da intendersi I.V.A. Esclusa</p>
+            </footer>`;
+            printArea.innerHTML = contentHTML;
+        }
+
+        // --- PRINT SETTINGS FUNCTIONS ---
+        function savePrintSettings() {
+            const settings = {
+                name: document.getElementById('company-name').value,
+                address: document.getElementById('company-address').value,
+                email: document.getElementById('company-email').value,
+                phone: document.getElementById('company-phone').value,
+                logo: document.getElementById('logo-preview').src,
+                showNetPrice: document.getElementById('show-net-price').checked,
+                showMarkup: document.getElementById('show-markup').checked,
+                showRecommendedPrice: document.getElementById('show-recommended-price').checked,
+                showPageNumbers: document.getElementById('show-page-numbers').checked,
+                footerText: document.getElementById('footer-text').value
+            };
+            localStorage.setItem('printSettings', JSON.stringify(settings));
+            showMessage('Impostazioni di stampa salvate con successo!');
+        }
+
+        function loadPrintSettings() {
+            const settingsJSON = localStorage.getItem('printSettings');
+            if (settingsJSON) {
+                const settings = JSON.parse(settingsJSON);
+                document.getElementById('company-name').value = settings.name || '';
+                document.getElementById('company-address').value = settings.address || '';
+                document.getElementById('company-email').value = settings.email || '';
+                document.getElementById('company-phone').value = settings.phone || '';
+                if (settings.logo && settings.logo.length > 50) {
+                    document.getElementById('logo-preview').src = settings.logo;
+                    document.getElementById('logo-preview').classList.remove('hidden');
+                }
+                document.getElementById('show-net-price').checked = settings.showNetPrice || false;
+                document.getElementById('show-markup').checked = settings.showMarkup || false;
+                document.getElementById('show-recommended-price').checked = settings.showRecommendedPrice || false;
+                document.getElementById('show-page-numbers').checked = settings.showPageNumbers || false;
+                document.getElementById('footer-text').value = settings.footerText || '';
+            }
+        }
+
+        async function populateListiniList() {
+            const allListini = await loadAllData();
+            const listiniContainer = document.getElementById('listini-container');
+            listiniContainer.innerHTML = '';
+            allListini.sort((a, b) => b.data.timestamp - a.data.timestamp).forEach(listino => {
+                const listinoCard = document.createElement('div');
+                listinoCard.classList.add('listino-card', 'p-4', 'bg-white', 'rounded-xl', 'shadow', 'flex', 'flex-col', 'sm:flex-row', 'items-start', 'justify-between', 'gap-4');
+                listinoCard.dataset.id = listino.id;
+                listinoCard.innerHTML = `
+                    <div class="flex-grow">
+                        <h3 class="text-lg font-bold text-blue-800">${listino.title}</h3>
+                        <p class="text-sm text-gray-600">Cliente: ${listino.customer || 'N/D'}</p>
+                        <p class="text-xs text-gray-400">Salvataggio: ${new Date(listino.data.timestamp).toLocaleString('it-IT')}</p>
+                    </div>
+                    <div class="flex-shrink-0 flex items-center gap-2">
+                         <button class="export-listino-btn bg-green-500 hover:bg-green-600 text-white p-2 rounded-full" data-id="${listino.id}" title="Esporta JSON">
+                            <i class="fas fa-file-download"></i>
+                        </button>
+                        <button class="duplicate-listino-btn bg-yellow-500 hover:bg-yellow-600 text-white p-2 rounded-full" data-id="${listino.id}" title="Duplica Listino">
+                            <i class="fas fa-copy"></i>
+                        </button>
+                        <button class="edit-listino-btn bg-blue-500 hover:bg-blue-600 text-white p-2 rounded-full" data-id="${listino.id}" title="Modifica Listino">
+                            <i class="fas fa-edit"></i>
+                        </button>
+                        <button class="delete-listino-btn bg-red-500 hover:bg-red-600 text-white p-2 rounded-full" data-id="${listino.id}" title="Elimina Listino">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                `;
+                listiniContainer.appendChild(listinoCard);
+            });
+        }
+
+        async function importSingleListino(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                try {
+                    const listinoData = JSON.parse(e.target.result);
+                    if (!listinoData.title || !(listinoData.items || listinoData.products)) throw new Error("Il file JSON non sembra un listino valido.");
+                    listinoData.title = `${listinoData.title} (Importato)`;
+                    listinoData.listinoCode = generateListinoCode();
+                    delete listinoData.id;
+                    document.getElementById('main-app').dataset.id = '';
+                    if (await saveData(listinoData)) {
+                        showMessage('Listino importato con successo!');
+                        await populateListiniList();
+                    }
+                } catch (error) {
+                    showMessage(`Errore: ${error.message}`);
+                } finally {
+                    event.target.value = '';
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        // --- CLOCK FUNCTION ---
+        function startClock() {
+            const dateTimeContainer = document.getElementById('datetime-container');
+            const updateTime = () => {
+                const now = new Date();
+                const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' };
+                dateTimeContainer.textContent = now.toLocaleDateString('it-IT', options);
+            };
+            updateTime();
+            setInterval(updateTime, 1000);
+        }
+        
+        function attachEventListeners() {
+            document.getElementById('new-listino-btn').addEventListener('click', clearForm);
+            document.getElementById('add-product-btn').addEventListener('click', () => document.getElementById('product-list').appendChild(createProductRow()));
+            document.getElementById('add-section-btn').addEventListener('click', () => document.getElementById('product-list').appendChild(createSectionRow()));
+            document.getElementById('save-btn').addEventListener('click', () => saveData(collectData()));
+            document.getElementById('preview-btn').addEventListener('click', () => {
+                preparePrintLayout(collectData());
+                document.body.classList.add('printing-active');
+                window.print();
+                document.body.classList.remove('printing-active');
+            });
+            document.getElementById('compact-print-btn').addEventListener('click', () => {
+                prepareCompactPrintLayout(collectData());
+                document.body.classList.add('printing-active');
+                window.print();
+                document.body.classList.remove('printing-active');
+            });
+            document.getElementById('export-excel-btn').addEventListener('click', () => {
+                const data = collectData();
+                const printSettings = JSON.parse(localStorage.getItem('printSettings')) || {};
+                const items = data.items || data.products;
+                if (items.length === 0) {
+                    showMessage('Aggiungi almeno un prodotto prima di esportare in Excel.');
+                    return;
+                }
+                const headerData = [
+                    ["Titolo Listino:", data.title], ["Codice Listino:", data.listinoCode], ["Cliente:", data.customer],
+                    ["Validità:", data.validity], ["Agente:", data.agentName ? `${data.agentName} (${data.agentEmail})` : '']
+                ];
+                const productHeaders = ['Titolo Prodotto / Sezione', 'Descrizione', 'Attivazione', 'Canone Mensile'];
+                if (printSettings.showNetPrice) productHeaders.push('Prezzo Netto');
+                if (printSettings.showMarkup) productHeaders.push('Ricarico %');
+                productHeaders.push('Prezzo di Vendita');
+                if (printSettings.showRecommendedPrice) productHeaders.push('Prezzo Consigliato');
+                const exportData = items.map(item => {
+                    if (item.type === 'section') return { 'Titolo Prodotto / Sezione': `--- ${item.title} ---` };
+                    const row = {
+                        'Titolo Prodotto / Sezione': item.title, 'Descrizione': item.description, 'Attivazione': item.activation,
+                        'Canone Mensile': item.isMonthlyFee ? 'Sì' : 'No'
+                    };
+                    if (printSettings.showNetPrice) row['Prezzo Netto'] = item.netPrice;
+                    if (printSettings.showMarkup) row['Ricarico %'] = item.markup;
+                    row['Prezzo di Vendita'] = item.sellingPrice;
+                    if (printSettings.showRecommendedPrice) row['Prezzo Consigliato'] = item.recommendedPrice;
+                    return row;
+                });
+                const worksheet = XLSX.utils.json_to_sheet([]);
+                XLSX.utils.sheet_add_aoa(worksheet, headerData, { origin: 'A1' });
+                XLSX.utils.sheet_add_json(worksheet, exportData, { origin: 'A7', header: productHeaders });
+                const workbook = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(workbook, worksheet, 'Dettagli Listino');
+                XLSX.writeFile(workbook, `Listino_${data.title.replace(/ /g, '_')}_${data.listinoCode}.xlsx`);
+            });
+            document.getElementById('clear-db-btn').addEventListener('click', clearAllDB);
+            document.getElementById('backup-btn').addEventListener('click', backupData);
+            document.getElementById('restore-file-input').addEventListener('change', restoreData);
+
+            // Modals
+            document.getElementById('view-all-btn').addEventListener('click', async () => {
+                await populateListiniList();
+                document.getElementById('view-listini-modal').classList.remove('hidden');
+            });
+            document.getElementById('close-view-listini-modal').addEventListener('click', () => document.getElementById('view-listini-modal').classList.add('hidden'));
+            document.getElementById('search-listini').addEventListener('input', (e) => {
+                const searchTerm = e.target.value.toLowerCase();
+                document.querySelectorAll('#listini-container .listino-card').forEach(card => {
+                    const title = card.querySelector('h3').textContent.toLowerCase();
+                    const customer = card.querySelector('p').textContent.toLowerCase();
+                    card.style.display = (title.includes(searchTerm) || customer.includes(searchTerm)) ? 'flex' : 'none';
+                });
+            });
+            document.getElementById('listini-container').addEventListener('click', async (e) => {
+                const editBtn = e.target.closest('.edit-listino-btn');
+                const deleteBtn = e.target.closest('.delete-listino-btn');
+                const duplicateBtn = e.target.closest('.duplicate-listino-btn');
+                const exportBtn = e.target.closest('.export-listino-btn');
+                if (editBtn) {
+                    const id = parseInt(editBtn.dataset.id);
+                    const listinoData = await loadData(id);
+                    if (listinoData) {
+                        document.getElementById('main-app').dataset.id = id;
+                        renderData(listinoData);
+                        document.getElementById('view-listini-modal').classList.add('hidden');
+                        showMessage('Listino caricato con successo!');
+                    }
+                } else if (deleteBtn) {
+                    const id = parseInt(deleteBtn.dataset.id);
+                    if (await showMessage('Sei sicuro di voler eliminare questo listino? Non potrai più recuperarlo.', { confirm: true })) {
+                        deleteData(id);
+                    }
+                } else if (duplicateBtn) {
+                    const id = parseInt(duplicateBtn.dataset.id);
+                    const listinoData = await loadData(id);
+                    if (listinoData) {
+                        listinoData.title = `${listinoData.title} (Copia)`;
+                        listinoData.listinoCode = generateListinoCode();
+                        delete listinoData.id;
+                        document.getElementById('main-app').dataset.id = '';
+                        if (await saveData(listinoData)) {
+                            showMessage(`Listino duplicato con successo come "${listinoData.title}"!`);
+                            await populateListiniList();
+                        }
+                    }
+                } else if (exportBtn) {
+                    const id = parseInt(exportBtn.dataset.id);
+                    const listinoData = await loadData(id);
+                    if (listinoData) {
+                        const blob = new Blob([JSON.stringify(listinoData, null, 2)], { type: 'application/json' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `Listino_${listinoData.title.replace(/ /g, '_')}.json`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                    }
+                }
+            });
+            document.getElementById('import-single-listino-input').addEventListener('change', importSingleListino);
+
+            // Print settings modal
+            document.getElementById('print-settings-btn').addEventListener('click', () => document.getElementById('print-settings-modal').classList.remove('hidden'));
+            document.getElementById('close-print-settings-modal').addEventListener('click', () => document.getElementById('print-settings-modal').classList.add('hidden'));
+            document.getElementById('save-settings-btn').addEventListener('click', savePrintSettings);
+            document.getElementById('company-logo-file').addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = (event) => {
+                        resizeImage(event.target.result).then(resized => {
+                            document.getElementById('logo-preview').src = resized;
+                            document.getElementById('logo-preview').classList.remove('hidden');
+                        });
+                    };
+                    reader.readAsDataURL(file);
+                }
+            });
+
+            // Message Box buttons
+            document.getElementById('message-ok-btn').addEventListener('click', () => {
+                document.getElementById('message-box').classList.add('hidden');
+                if (messagePromiseResolve) messagePromiseResolve(true);
+            });
+            document.getElementById('message-confirm-btn').addEventListener('click', () => {
+                document.getElementById('message-box').classList.add('hidden');
+                if (messagePromiseResolve) messagePromiseResolve(true);
+            });
+            document.getElementById('message-cancel-btn').addEventListener('click', () => {
+                document.getElementById('message-box').classList.add('hidden');
+                if (messagePromiseResolve) messagePromiseResolve(false);
+            });
+        }
+
+        // --- APP INITIALIZATION ---
+        window.onload = async () => {
+            showLoading();
+            await initDB();
+            loadPrintSettings();
+            startClock();
+            clearForm();
+            attachEventListeners();
+            hideLoading();
+        };
+    </script>
+</body>
+</html>
